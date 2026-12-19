@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
         callback.onReceiveValue(uris)
         filePathCallback = null
     }
-    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { requestExactAlarmAccess() }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -111,8 +111,9 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) webView.loadUrl("https://mishkaatt.framer.website/") else webView.restoreState(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            requestExactAlarmAccess()
         }
-        requestExactAlarmAccess()
         NotificationScheduler.schedule(this)
     }
 
