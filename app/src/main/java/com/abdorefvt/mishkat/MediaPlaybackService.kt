@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.media.app.NotificationCompat.MediaStyle
 import android.support.v4.media.MediaMetadataCompat
@@ -17,24 +18,29 @@ import android.support.v4.media.session.PlaybackStateCompat
 class MediaPlaybackService : Service() {
     private lateinit var session: MediaSessionCompat
     private var playing = false
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
+        wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Mishkat:AudioPlayback")
         session = MediaSessionCompat(this, "MishkatPlayback").apply {
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
                     playing = true
+                    acquirePlaybackWakeLock()
                     updateState()
                     sendMediaCommand(ACTION_PLAY)
                 }
                 override fun onPause() {
                     playing = false
+                    releasePlaybackWakeLock()
                     updateState()
                     sendMediaCommand(ACTION_PAUSE)
                 }
                 override fun onStop() {
                     playing = false
+                    releasePlaybackWakeLock()
                     sendMediaCommand(ACTION_STOP)
                     updateState()
                     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -52,12 +58,22 @@ class MediaPlaybackService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_PLAY -> { playing = true; startForeground(NOTIFICATION_ID, buildNotification()); updateState(); sendMediaCommand(ACTION_PLAY) }
-            ACTION_PAUSE -> { playing = false; updateState(); startForeground(NOTIFICATION_ID, buildNotification()); sendMediaCommand(ACTION_PAUSE) }
-            ACTION_STOP -> { playing = false; sendMediaCommand(ACTION_STOP); updateState(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
-            else -> { playing = true; startForeground(NOTIFICATION_ID, buildNotification()); updateState() }
+            ACTION_PLAY -> { playing = true; acquirePlaybackWakeLock(); startForeground(NOTIFICATION_ID, buildNotification()); updateState(); sendMediaCommand(ACTION_PLAY) }
+            ACTION_PAUSE -> { playing = false; releasePlaybackWakeLock(); updateState(); startForeground(NOTIFICATION_ID, buildNotification()); sendMediaCommand(ACTION_PAUSE) }
+            ACTION_STOP -> { playing = false; releasePlaybackWakeLock(); sendMediaCommand(ACTION_STOP); updateState(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+            else -> { playing = true; acquirePlaybackWakeLock(); startForeground(NOTIFICATION_ID, buildNotification()); updateState() }
         }
         return START_NOT_STICKY
+    }
+
+    private fun acquirePlaybackWakeLock() {
+        val lock = wakeLock ?: return
+        if (!lock.isHeld) lock.acquire()
+    }
+
+    private fun releasePlaybackWakeLock() {
+        val lock = wakeLock ?: return
+        if (lock.isHeld) lock.release()
     }
 
     private fun sendMediaCommand(action: String) {
@@ -105,12 +121,14 @@ class MediaPlaybackService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        releasePlaybackWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
+        releasePlaybackWakeLock()
         if (::session.isInitialized) { session.isActive = false; session.release() }
         super.onDestroy()
     }
