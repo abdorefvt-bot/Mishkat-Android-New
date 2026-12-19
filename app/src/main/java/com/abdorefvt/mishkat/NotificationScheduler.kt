@@ -27,6 +27,18 @@ object NotificationScheduler {
     fun schedule(context: Context) = scheduleAll(context)
 
     fun scheduleRegular(context: Context) {
+        // Remove the previous version's action-less alarm so it cannot duplicate a reminder after update.
+        val legacyPending = PendingIntent.getBroadcast(
+            context,
+            REGULAR_REQUEST_CODE,
+            Intent(context, NotificationAlarmReceiver::class.java),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (legacyPending != null) {
+            context.getSystemService(AlarmManager::class.java).cancel(legacyPending)
+            legacyPending.cancel()
+        }
+
         val next = Calendar.getInstance().apply {
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
