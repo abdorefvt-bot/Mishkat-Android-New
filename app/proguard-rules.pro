@@ -1,0 +1,1 @@
+# Mishkat ProGuard rules
