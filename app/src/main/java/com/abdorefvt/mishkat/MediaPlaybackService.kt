@@ -38,9 +38,9 @@ class MediaPlaybackService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_PLAY -> { playing = true; startForeground(NOTIFICATION_ID, buildNotification()); updateState() }
-            ACTION_PAUSE -> { playing = false; updateState(); startForeground(NOTIFICATION_ID, buildNotification()) }
-            ACTION_STOP -> { playing = false; updateState(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+            ACTION_PLAY -> { playing = true; startForeground(NOTIFICATION_ID, buildNotification()); updateState(); sendMediaCommand(ACTION_PLAY) }
+            ACTION_PAUSE -> { playing = false; updateState(); startForeground(NOTIFICATION_ID, buildNotification()); sendMediaCommand(ACTION_PAUSE) }
+            ACTION_STOP -> { playing = false; sendMediaCommand(ACTION_STOP); updateState(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
             else -> { playing = true; startForeground(NOTIFICATION_ID, buildNotification()); updateState() }
         }
         return START_NOT_STICKY
