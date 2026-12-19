@@ -60,8 +60,8 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
         }
         val index = prefs.getInt(key, 0).mod(list.size)
         val raw = list[index]
-        val title: String? = if (slot == 0) null else "قال رسول الله صلى الله عليه وسلم"
-        val body = if (slot == 0) "﴿ $raw ﴾" else "«$raw»"
+        val title: String? = if (slot == 0) null else "قال رسول الله ﷺ"
+        val body = if (slot == 0) "﴿ $raw ﴾" else raw
         prefs.edit().putInt(key, (index + 1) % list.size).apply()
         showNotification(context, manager, 4300, title, body)
     }
