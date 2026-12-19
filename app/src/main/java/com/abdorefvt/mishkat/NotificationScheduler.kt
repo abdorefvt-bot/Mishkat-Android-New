@@ -108,10 +108,8 @@ object NotificationScheduler {
         }
     }
 
-    companion object {
-        const val ACTION_REGULAR = "com.abdorefvt.mishkat.ACTION_REGULAR_REMINDER"
-        const val ACTION_ADHKAR = "com.abdorefvt.mishkat.ACTION_ADHKAR_REMINDER"
-        const val ACTION_PRAYER_REMINDER = "com.abdorefvt.mishkat.ACTION_PRAYER_REMINDER"
-        const val EXTRA_PRAYER_INDEX = "prayer_reminder_index"
-    }
+    const val ACTION_REGULAR = "com.abdorefvt.mishkat.ACTION_REGULAR_REMINDER"
+    const val ACTION_ADHKAR = "com.abdorefvt.mishkat.ACTION_ADHKAR_REMINDER"
+    const val ACTION_PRAYER_REMINDER = "com.abdorefvt.mishkat.ACTION_PRAYER_REMINDER"
+    const val EXTRA_PRAYER_INDEX = "prayer_reminder_index"
 }
