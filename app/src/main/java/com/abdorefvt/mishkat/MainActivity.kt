@@ -144,8 +144,12 @@ class MainActivity : ComponentActivity() {
                 .observe(document.documentElement, {childList:true,subtree:true});
               window.__mishkatMediaControl = function(cmd) {
                 var nodes = Array.from(document.querySelectorAll('audio,video'));
-                if (cmd === 'pause') nodes.forEach(function(n) { try { n.pause(); } catch(e) {} });
+                if (cmd === 'pause') {
+                  window.__mishkatLastPlaying = false;
+                  nodes.forEach(function(n) { try { n.pause(); } catch(e) {} });
+                }
                 if (cmd === 'play') {
+                  window.__mishkatLastPlaying = true;
                   var n = nodes.find(function(x) { return x.paused && x.currentSrc; });
                   if (n) { var p = n.play(); if (p && p.catch) p.catch(function(){}); }
                 }
