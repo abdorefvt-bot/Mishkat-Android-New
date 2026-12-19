@@ -41,7 +41,6 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
             isHadith -> "«$raw»"
             else -> raw
         }
-        val expandedText = if (isHadith) "$title\n$body" else body
         prefs.edit().putInt(key, (index + 1) % list.size).apply()
 
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -56,7 +55,7 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)
                 .setContentText(body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setAutoCancel(true)
                 .build()
         )
