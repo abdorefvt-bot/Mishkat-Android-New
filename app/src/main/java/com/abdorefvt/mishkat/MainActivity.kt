@@ -28,22 +28,17 @@ import androidx.core.content.ContextCompat
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
-    private var receiverRegistered = false
     private var pendingWebPermissionRequest: PermissionRequest? = null
 
     inner class MediaBridge {
         @JavascriptInterface fun playbackChanged(playing: Boolean) {
-            val action = if (playing) MediaPlaybackService.ACTION_PLAY else MediaPlaybackService.ACTION_PAUSE
-            val intent = Intent(this@MainActivity, MediaPlaybackService::class.java).setAction(action)
-            if (Build.VERSION.SDK_INT >= 26 && playing) startForegroundService(intent) else startService(intent)
-        }
-    }
-
-    private val mediaReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            val command = intent?.getStringExtra(MediaPlaybackService.EXTRA_COMMAND) ?: return
-            val js = if (command == MediaPlaybackService.ACTION_PLAY) "play" else "pause"
-            if (::webView.isInitialized) webView.evaluateJavascript("window.__mishkatMediaControl && window.__mishkatMediaControl('$js');", null)
+            val intent = Intent(this@MainActivity, MediaPlaybackService::class.java)
+            if (playing) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+                else startService(intent)
+            } else {
+                stopService(intent)
+            }
         }
     }
 
@@ -225,23 +220,12 @@ class MainActivity : ComponentActivity() {
                 });
               }
               bind(document);
-              new MutationObserver(function(ms) { ms.forEach(function(m) { m.addedNodes.forEach(bind); }); sync(); })
-                .observe(document.documentElement, {childList:true,subtree:true});
-              window.__mishkatMediaControl = function(cmd) {
-                var nodes = Array.from(document.querySelectorAll('audio,video'));
-                if (cmd === 'pause') {
-                  window.__mishkatLastPlaying = false;
-                  nodes.forEach(function(n) { try { n.pause(); } catch(e) {} });
-                }
-                if (cmd === 'play') {
-                  window.__mishkatLastPlaying = true;
-                  var n = nodes.find(function(x) { return x.paused && x.currentSrc; });
-                  if (n) { var p = n.play(); if (p && p.catch) p.catch(function(){}); }
-                }
+              new MutationObserver(function(ms) {
+                ms.forEach(function(m) { m.addedNodes.forEach(bind); });
                 sync();
-              };
+              }).observe(document.documentElement, {childList:true,subtree:true});
               sync();
-              setInterval(sync, 1500);
+              setInterval(sync, 500);
             })();
         """.trimIndent(), null)
     }
@@ -251,18 +235,7 @@ class MainActivity : ComponentActivity() {
         NotificationScheduler.schedule(this)
     }
 
-    override fun onStart() {
-        super.onStart()
-        if (!receiverRegistered) {
-            val filter = IntentFilter(MediaPlaybackService.ACTION_MEDIA_COMMAND)
-            if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            else registerReceiver(mediaReceiver, filter)
-            receiverRegistered = true
-        }
-    }
-
     override fun onDestroy() {
-        if (receiverRegistered) { unregisterReceiver(mediaReceiver); receiverRegistered = false }
         if (::webView.isInitialized) {
             filePathCallback?.onReceiveValue(null)
             webView.stopLoading()
