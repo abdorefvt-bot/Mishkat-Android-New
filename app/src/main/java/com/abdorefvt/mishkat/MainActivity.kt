@@ -199,33 +199,45 @@ class MainActivity : ComponentActivity() {
             (function() {
               if (window.__mishkatHooksInstalled) return;
               window.__mishkatHooksInstalled = true;
-              window.__mishkatLastPlaying = false;
+              var lastPlaying = null;
+              var syncQueued = false;
+
               function sync() {
-                var nodes = Array.from(document.querySelectorAll('audio,video'));
-                var active = nodes.some(function(n) { return !n.paused && !n.ended; });
-                if (window.__mishkatLastPlaying !== active) {
-                  window.__mishkatLastPlaying = active;
-                  try { window.MishkatNative.playbackChanged(active); } catch(e) {}
+                syncQueued = false;
+                var nodes = document.querySelectorAll('audio,video');
+                var active = false;
+                for (var i = 0; i < nodes.length; i++) {
+                  var media = nodes[i];
+                  if (!media.paused && !media.ended) {
+                    active = true;
+                    break;
+                  }
+                }
+                if (lastPlaying !== active) {
+                  lastPlaying = active;
+                  try {
+                    if (window.MishkatNative) window.MishkatNative.playbackChanged(active);
+                  } catch (e) {}
                 }
               }
-              function bind(root) {
-                if (!root) return;
-                var nodes = [];
-                if (root.matches && root.matches('audio,video')) nodes.push(root);
-                if (root.querySelectorAll) nodes = nodes.concat(Array.from(root.querySelectorAll('audio,video')));
-                nodes.forEach(function(n) {
-                  if (n.__mishkatBound) return;
-                  n.__mishkatBound = true;
-                  ['play','playing','pause','ended','emptied'].forEach(function(e) { n.addEventListener(e, sync); });
-                });
+
+              function scheduleSync() {
+                if (syncQueued) return;
+                syncQueued = true;
+                if (window.requestAnimationFrame) {
+                  window.requestAnimationFrame(sync);
+                } else {
+                  window.setTimeout(sync, 0);
+                }
               }
-              bind(document);
-              new MutationObserver(function(ms) {
-                ms.forEach(function(m) { m.addedNodes.forEach(bind); });
-                sync();
-              }).observe(document.documentElement, {childList:true,subtree:true});
+
+              // Media events do not bubble, so capture them at document level.
+              // This avoids polling the entire page every 500ms.
+              ['play', 'playing', 'pause', 'ended', 'emptied', 'abort'].forEach(function(eventName) {
+                document.addEventListener(eventName, scheduleSync, true);
+              });
+
               sync();
-              setInterval(sync, 500);
             })();
         """.trimIndent(), null)
     }
