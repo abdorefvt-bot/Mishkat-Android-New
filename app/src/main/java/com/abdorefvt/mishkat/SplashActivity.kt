@@ -8,7 +8,6 @@ import android.os.Looper
 import android.view.Gravity
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.activity.ComponentActivity
 
 class SplashActivity : ComponentActivity() {
@@ -23,21 +22,12 @@ class SplashActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setBackgroundColor(Color.WHITE)
-            setPadding(32, 32, 32, 32)
         }
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.splash_logo)
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
-        root.addView(logo, LinearLayout.LayoutParams(180.dp(), 180.dp()).apply { bottomMargin = 18.dp() })
-        val credit = TextView(this).apply {
-            text = "Powered by Abdulrahman Refaat"
-            setTextColor(Color.rgb(110, 32, 51))
-            textSize = 13f
-            gravity = Gravity.CENTER
-            letterSpacing = 0.025f
-        }
-        root.addView(credit, LinearLayout.LayoutParams(-2, -2))
+        root.addView(logo, LinearLayout.LayoutParams(180.dp(), 180.dp()))
         setContentView(root)
 
         Handler(Looper.getMainLooper()).postDelayed({
