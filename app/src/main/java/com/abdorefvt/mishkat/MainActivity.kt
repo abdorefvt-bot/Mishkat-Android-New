@@ -119,6 +119,7 @@ class MainActivity : ComponentActivity() {
             (function() {
               if (window.__mishkatHooksInstalled) return;
               window.__mishkatHooksInstalled = true;
+              window.__mishkatLastPlaying = false;
               function sync() {
                 var nodes = Array.from(document.querySelectorAll('audio,video'));
                 var active = nodes.some(function(n) { return !n.paused && !n.ended; });
@@ -150,6 +151,7 @@ class MainActivity : ComponentActivity() {
                 }
                 sync();
               };
+              sync();
               setInterval(sync, 1500);
             })();
         """.trimIndent(), null)
