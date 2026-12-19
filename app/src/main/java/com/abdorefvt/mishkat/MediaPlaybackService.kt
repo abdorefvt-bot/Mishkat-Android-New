@@ -23,9 +23,23 @@ class MediaPlaybackService : Service() {
         createChannel()
         session = MediaSessionCompat(this, "MishkatPlayback").apply {
             setCallback(object : MediaSessionCompat.Callback() {
-                override fun onPlay() = sendMediaCommand(ACTION_PLAY)
-                override fun onPause() = sendMediaCommand(ACTION_PAUSE)
-                override fun onStop() = sendMediaCommand(ACTION_STOP)
+                override fun onPlay() {
+                    playing = true
+                    updateState()
+                    sendMediaCommand(ACTION_PLAY)
+                }
+                override fun onPause() {
+                    playing = false
+                    updateState()
+                    sendMediaCommand(ACTION_PAUSE)
+                }
+                override fun onStop() {
+                    playing = false
+                    sendMediaCommand(ACTION_STOP)
+                    updateState()
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
             })
             setFlags(MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS)
             setMetadata(MediaMetadataCompat.Builder()
