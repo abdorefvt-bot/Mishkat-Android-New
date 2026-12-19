@@ -3,6 +3,7 @@ package com.abdorefvt.mishkat
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.os.Build
@@ -12,7 +13,8 @@ import androidx.core.app.NotificationCompat
 
 /**
  * Keeps the WebView process eligible for background audio playback.
- * Deliberately has no MediaSession, transport controls, or notification tap action.
+ * The notification is silent and has no playback controls. Tapping it
+ * brings the existing MainActivity task to the foreground when available.
  */
 class MediaPlaybackService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
@@ -40,17 +42,29 @@ class MediaPlaybackService : Service() {
         if (lock.isHeld) lock.release()
     }
 
-    private fun buildNotification(): Notification =
-        NotificationCompat.Builder(this, CHANNEL_ID)
+    private fun buildNotification(): Notification {
+        val returnToAppIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            this,
+            NOTIFICATION_REQUEST_CODE,
+            returnToAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Mishkat")
             .setContentText("تشغيل التلاوة في الخلفية")
+            .setContentIntent(contentPendingIntent)
             .setOngoing(true)
             .setSilent(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .build()
+    }
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -81,5 +95,6 @@ class MediaPlaybackService : Service() {
     companion object {
         const val CHANNEL_ID = "mishkat_background_audio"
         const val NOTIFICATION_ID = 4101
+        private const val NOTIFICATION_REQUEST_CODE = 4102
     }
 }
