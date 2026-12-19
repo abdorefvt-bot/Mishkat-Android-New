@@ -122,7 +122,10 @@ class MainActivity : ComponentActivity() {
               function sync() {
                 var nodes = Array.from(document.querySelectorAll('audio,video'));
                 var active = nodes.some(function(n) { return !n.paused && !n.ended; });
-                try { window.MishkatNative.playbackChanged(active); } catch(e) {}
+                if (window.__mishkatLastPlaying !== active) {
+                  window.__mishkatLastPlaying = active;
+                  try { window.MishkatNative.playbackChanged(active); } catch(e) {}
+                }
               }
               function bind(root) {
                 if (!root) return;
@@ -162,9 +165,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStop() {
+    override fun onDestroy() {
         if (receiverRegistered) { unregisterReceiver(mediaReceiver); receiverRegistered = false }
-        super.onStop()
+        if (::webView.isInitialized) {
+            filePathCallback?.onReceiveValue(null)
+            webView.stopLoading()
+            webView.destroy()
+        }
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -177,12 +185,4 @@ class MainActivity : ComponentActivity() {
         if (::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed()
     }
 
-    override fun onDestroy() {
-        if (::webView.isInitialized) {
-            filePathCallback?.onReceiveValue(null)
-            webView.stopLoading()
-            webView.destroy()
-        }
-        super.onDestroy()
-    }
 }
