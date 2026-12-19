@@ -1,16 +1,20 @@
 # Mishkat Android
 
-A native Android shell for the Mishkat website.
+Native Android wrapper for the Mishkat website.
 
-- Application name: Mishkat
+- App name: Mishkat
 - Website: https://mishkaatt.framer.website/
-- Brand background: #6e2033
-- WebView-based site container with JavaScript, DOM storage, cookies, and Android file chooser support.
+- Brand color: #6e2033
+- WebView support: JavaScript, DOM storage, file chooser, back navigation
+- App icon: adaptive icon with the burgundy background and Mishkat mark
+- Launch screen: white background, logo, and "Powered by Abdulrahman Refaat"
+- Playback: WebView audio/video event bridge, foreground media playback service, MediaSessionCompat notification controls
+- Reminder engine: two-hour AlarmManager rotation, separate saved indexes for verses, hadiths, and adhkar; reschedules after reboot
+
+## Notification data status
+
+The ten hadith excerpts are stored exactly as supplied, including the intentionally incomplete second excerpt. Ten concise adhkar are included. The exact 41-verse list is not currently in the repository, so the reminder scheduler deliberately remains disabled until those 41 excerpts are restored. It will not send invented or substituted Quran text.
 
 ## Build
 
-The GitHub Actions workflow builds a debug APK on every push to `main`. Download it from the workflow run's Artifacts section after a successful build.
-
-## Pending supplied assets/content
-
-The exact user-provided SVG logo and the exact 41 Quran excerpts, 10 hadith texts, and 10 adhkar are not present in this repository yet. They must be added verbatim before branding and the notification rotation can be considered complete. No substitute logo or invented religious text is included.
+GitHub Actions builds a debug APK on every push to main. Download the artifact from the successful workflow run.
