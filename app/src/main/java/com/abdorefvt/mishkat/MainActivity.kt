@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.provider.Settings
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -20,7 +19,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.webkit.PermissionRequest
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -28,7 +26,6 @@ import androidx.core.content.ContextCompat
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
-    private var pendingWebPermissionRequest: PermissionRequest? = null
 
     inner class MediaBridge {
         @JavascriptInterface fun playbackChanged(playing: Boolean) {
@@ -52,24 +49,6 @@ class MainActivity : ComponentActivity() {
         } else null
         callback.onReceiveValue(uris)
         filePathCallback = null
-    }
-    private val webPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        val request = pendingWebPermissionRequest
-        pendingWebPermissionRequest = null
-        if (request != null) {
-            val grantedResources = request.resources.filter { resource ->
-                when (resource) {
-                    PermissionRequest.RESOURCE_VIDEO_CAPTURE ->
-                        ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                    PermissionRequest.RESOURCE_AUDIO_CAPTURE ->
-                        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                    else -> false
-                }
-            }
-            if (grantedResources.size == request.resources.size && grantedResources.isNotEmpty()) {
-                request.grant(grantedResources.toTypedArray())
-            } else request.deny()
-        }
     }
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { requestExactAlarmAccess() }
 
@@ -121,37 +100,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
             webChromeClient = object : WebChromeClient() {
-                override fun onPermissionRequest(request: PermissionRequest?) {
-                    val permissionRequest = request ?: return
-                    runOnUiThread {
-                        val required = mutableSetOf<String>()
-                        var supported = true
-                        permissionRequest.resources.forEach { resource ->
-                            when (resource) {
-                                PermissionRequest.RESOURCE_VIDEO_CAPTURE -> required.add(Manifest.permission.CAMERA)
-                                PermissionRequest.RESOURCE_AUDIO_CAPTURE -> required.add(Manifest.permission.RECORD_AUDIO)
-                                else -> supported = false
-                            }
-                        }
-                        if (!supported || required.isEmpty()) {
-                            permissionRequest.deny()
-                            return@runOnUiThread
-                        }
-                        val missing = required.filter {
-                            ContextCompat.checkSelfPermission(this@MainActivity, it) != PackageManager.PERMISSION_GRANTED
-                        }
-                        if (missing.isEmpty()) {
-                            permissionRequest.grant(permissionRequest.resources)
-                        } else {
-                            pendingWebPermissionRequest?.deny()
-                            pendingWebPermissionRequest = permissionRequest
-                            webPermissionLauncher.launch(missing.toTypedArray())
-                        }
-                    }
-                }
-
-                override fun onPermissionRequestCanceled(request: PermissionRequest?) {
-                    if (pendingWebPermissionRequest == request) pendingWebPermissionRequest = null
+                override fun onPermissionRequest(request: android.webkit.PermissionRequest?) {
+                    // Mishkat does not request or grant camera/microphone access.
+                    request?.deny()
                 }
 
                 override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
