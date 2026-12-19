@@ -23,10 +23,10 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
 
         val prefs = context.getSharedPreferences("mishkat_rotation", Context.MODE_PRIVATE)
         val slot = (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) / 2) % 3
-        val (list, key, prefix) = when (slot) {
-            0 -> Triple(NotificationContent.verses, "verse_index", "")
-            1 -> Triple(NotificationContent.adhkar, "dhikr_index", "")
-            else -> Triple(NotificationContent.hadiths, "hadith_index", "قال رسول الله صلى الله عليه وسلم ")
+        val (list, key) = when (slot) {
+            0 -> Pair(NotificationContent.verses, "verse_index")
+            1 -> Pair(NotificationContent.adhkar, "dhikr_index")
+            else -> Pair(NotificationContent.hadiths, "hadith_index")
         }
         val index = prefs.getInt(key, 0).mod(list.size)
         val raw = list[index]
@@ -41,7 +41,7 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
             isHadith -> "«$raw»"
             else -> raw
         }
-        val expandedText = if (isHadith) "$title\\n$body" else body
+        val expandedText = if (isHadith) "$title\n$body" else body
         prefs.edit().putInt(key, (index + 1) % list.size).apply()
 
         val manager = context.getSystemService(NotificationManager::class.java)
