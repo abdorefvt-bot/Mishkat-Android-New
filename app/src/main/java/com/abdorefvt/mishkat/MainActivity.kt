@@ -176,6 +176,11 @@ class MainActivity : ComponentActivity() {
         """.trimIndent(), null)
     }
 
+    override fun onResume() {
+        super.onResume()
+        NotificationScheduler.schedule(this)
+    }
+
     override fun onStart() {
         super.onStart()
         if (!receiverRegistered) {
