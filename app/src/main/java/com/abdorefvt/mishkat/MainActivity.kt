@@ -2,12 +2,16 @@ package com.abdorefvt.mishkat
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -21,21 +25,35 @@ import androidx.core.content.ContextCompat
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var receiverRegistered = false
+
+    inner class MediaBridge {
+        @JavascriptInterface fun playbackChanged(playing: Boolean) {
+            val action = if (playing) MediaPlaybackService.ACTION_PLAY else MediaPlaybackService.ACTION_PAUSE
+            val intent = Intent(this@MainActivity, MediaPlaybackService::class.java).setAction(action)
+            if (Build.VERSION.SDK_INT >= 26 && playing) startForegroundService(intent) else startService(intent)
+        }
+    }
+
+    private val mediaReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val command = intent?.getStringExtra(MediaPlaybackService.EXTRA_COMMAND) ?: return
+            val js = if (command == MediaPlaybackService.ACTION_PLAY) "play" else "pause"
+            if (::webView.isInitialized) webView.evaluateJavascript("window.__mishkatMediaControl && window.__mishkatMediaControl('$js');", null)
+        }
+    }
 
     private val filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val callback = filePathCallback ?: return@registerForActivityResult
-        val uris = if (result.resultCode == RESULT_OK) {
-            val data = result.data
-            when {
-                data?.clipData != null -> Array(data.clipData!!.itemCount) { i -> data.clipData!!.getItemAt(i).uri }
-                data?.data != null -> arrayOf(data.data!!)
-                else -> null
-            }
+        val data = result.data
+        val uris = if (result.resultCode == RESULT_OK) when {
+            data?.clipData != null -> Array(data.clipData!!.itemCount) { i -> data.clipData!!.getItemAt(i).uri }
+            data?.data != null -> arrayOf(data.data!!)
+            else -> null
         } else null
         callback.onReceiveValue(uris)
         filePathCallback = null
     }
-
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -45,63 +63,108 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.WHITE
         window.navigationBarColor = android.graphics.Color.WHITE
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-
-        webView = WebView(this)
-        webView.setBackgroundColor(android.graphics.Color.WHITE)
-        webView.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            databaseEnabled = true
-            loadsImagesAutomatically = true
-            mediaPlaybackRequiresUserGesture = false
-            allowFileAccess = false
-            allowContentAccess = true
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            javaScriptCanOpenWindowsAutomatically = true
-            setSupportMultipleWindows(false)
-        }
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val uri = request?.url ?: return false
-                return uri.scheme != "https" && uri.scheme != "http"
+        webView = WebView(this).apply {
+            setBackgroundColor(android.graphics.Color.WHITE)
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                loadsImagesAutomatically = true
+                mediaPlaybackRequiresUserGesture = false
+                allowFileAccess = false
+                allowContentAccess = true
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                javaScriptCanOpenWindowsAutomatically = true
+                setSupportMultipleWindows(false)
             }
-        }
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onShowFileChooser(
-                view: WebView?,
-                callback: ValueCallback<Array<Uri>>?,
-                params: FileChooserParams?
-            ): Boolean {
-                filePathCallback?.onReceiveValue(null)
-                filePathCallback = callback
-                return try {
-                    val intent = params?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-                        type = "*/*"
-                        addCategory(Intent.CATEGORY_OPENABLE)
+            addJavascriptInterface(MediaBridge(), "MishkatNative")
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val uri = request?.url ?: return false
+                    return uri.scheme != "https" && uri.scheme != "http"
+                }
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    installMediaHooks()
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
+                    filePathCallback?.onReceiveValue(null)
+                    filePathCallback = callback
+                    return try {
+                        val intent = params?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                            type = "*/*"
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                        }
+                        filePicker.launch(intent)
+                        true
+                    } catch (_: Exception) {
+                        filePathCallback = null
+                        false
                     }
-                    filePicker.launch(intent)
-                    true
-                } catch (_: Exception) {
-                    filePathCallback = null
-                    false
                 }
             }
         }
         setContentView(webView)
-        if (savedInstanceState == null) {
-            webView.loadUrl("https://mishkaatt.framer.website/")
-        } else {
-            webView.restoreState(savedInstanceState)
-        }
-        requestNotificationPermission()
-    }
-
-    private fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
+        if (savedInstanceState == null) webView.loadUrl("https://mishkaatt.framer.website/") else webView.restoreState(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        NotificationScheduler.schedule(this)
+    }
+
+    private fun installMediaHooks() {
+        webView.evaluateJavascript("""
+            (function() {
+              if (window.__mishkatHooksInstalled) return;
+              window.__mishkatHooksInstalled = true;
+              function sync() {
+                var nodes = Array.from(document.querySelectorAll('audio,video'));
+                var active = nodes.some(function(n) { return !n.paused && !n.ended; });
+                try { window.MishkatNative.playbackChanged(active); } catch(e) {}
+              }
+              function bind(root) {
+                if (!root) return;
+                var nodes = [];
+                if (root.matches && root.matches('audio,video')) nodes.push(root);
+                if (root.querySelectorAll) nodes = nodes.concat(Array.from(root.querySelectorAll('audio,video')));
+                nodes.forEach(function(n) {
+                  if (n.__mishkatBound) return;
+                  n.__mishkatBound = true;
+                  ['play','playing','pause','ended','emptied'].forEach(function(e) { n.addEventListener(e, sync); });
+                });
+              }
+              bind(document);
+              new MutationObserver(function(ms) { ms.forEach(function(m) { m.addedNodes.forEach(bind); }); sync(); })
+                .observe(document.documentElement, {childList:true,subtree:true});
+              window.__mishkatMediaControl = function(cmd) {
+                var nodes = Array.from(document.querySelectorAll('audio,video'));
+                if (cmd === 'pause') nodes.forEach(function(n) { try { n.pause(); } catch(e) {} });
+                if (cmd === 'play') {
+                  var n = nodes.find(function(x) { return x.paused && x.currentSrc; });
+                  if (n) { var p = n.play(); if (p && p.catch) p.catch(function(){}); }
+                }
+                sync();
+              };
+              setInterval(sync, 1500);
+            })();
+        """.trimIndent(), null)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!receiverRegistered) {
+            val filter = IntentFilter(MediaPlaybackService.ACTION_MEDIA_COMMAND)
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(mediaReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            else registerReceiver(mediaReceiver, filter)
+            receiverRegistered = true
+        }
+    }
+
+    override fun onStop() {
+        if (receiverRegistered) { unregisterReceiver(mediaReceiver); receiverRegistered = false }
+        super.onStop()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
