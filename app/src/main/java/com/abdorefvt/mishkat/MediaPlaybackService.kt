@@ -49,8 +49,8 @@ class MediaPlaybackService : Service() {
             })
             setFlags(MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS)
             setMetadata(MediaMetadataCompat.Builder()
-                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, "Mishkat")
-                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "تلاوة القرآن الكريم")
+                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, "تلاوة القرآن الكريم")
+                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "مشغل القرآن")
                 .build())
             isActive = true
         }
@@ -96,8 +96,8 @@ class MediaPlaybackService : Service() {
         val stop = servicePendingIntent(ACTION_STOP, 2)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Mishkat")
-            .setContentText("تلاوة القرآن الكريم")
+            .setContentTitle("تلاوة القرآن الكريم")
+            .setContentText("مشغل القرآن")
             .setContentIntent(activityIntent)
             .setOnlyAlertOnce(true)
             .setOngoing(playing)

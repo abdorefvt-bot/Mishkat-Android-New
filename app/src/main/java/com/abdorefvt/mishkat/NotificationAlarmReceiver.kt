@@ -29,7 +29,19 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
             else -> Triple(NotificationContent.hadiths, "hadith_index", "قال رسول الله صلى الله عليه وسلم ")
         }
         val index = prefs.getInt(key, 0).mod(list.size)
-        val body = prefix + list[index]
+        val raw = list[index]
+        val isVerse = slot == 0
+        val isHadith = slot == 2
+        val title: String? = when {
+            isHadith -> "قال رسول الله صلى الله عليه وسلم"
+            else -> null
+        }
+        val body = when {
+            isVerse -> "﴿ $raw ﴾"
+            isHadith -> "«$raw»"
+            else -> raw
+        }
+        val expandedText = if (isHadith) "$title\\n$body" else body
         prefs.edit().putInt(key, (index + 1) % list.size).apply()
 
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -42,9 +54,9 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
             4300,
             NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Mishkat")
+                .setContentTitle(title)
                 .setContentText(body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
                 .setAutoCancel(true)
                 .build()
         )
