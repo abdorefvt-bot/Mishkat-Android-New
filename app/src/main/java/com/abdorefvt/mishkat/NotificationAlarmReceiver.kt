@@ -13,35 +13,19 @@ import androidx.core.content.ContextCompat
 
 class NotificationAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        // Every alarm schedules the next two-hour slot, including when notifications are disabled.
-        NotificationScheduler.schedule(context)
+        val action = intent?.action
+        val prayerIndex = intent?.getIntExtra(NotificationScheduler.EXTRA_PRAYER_INDEX, -1) ?: -1
+
+        when (action) {
+            NotificationScheduler.ACTION_ADHKAR -> NotificationScheduler.scheduleAdhkar(context)
+            NotificationScheduler.ACTION_PRAYER_REMINDER -> NotificationScheduler.schedulePrayerReminder(context, prayerIndex)
+            else -> NotificationScheduler.scheduleRegular(context)
+        }
 
         if (!NotificationContent.isReady) return
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
-
-        val prefs = context.getSharedPreferences("mishkat_rotation", Context.MODE_PRIVATE)
-        val slot = (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) / 2) % 3
-        val (list, key) = when (slot) {
-            0 -> Pair(NotificationContent.verses, "verse_index")
-            1 -> Pair(NotificationContent.adhkar, "dhikr_index")
-            else -> Pair(NotificationContent.hadiths, "hadith_index")
-        }
-        val index = prefs.getInt(key, 0).mod(list.size)
-        val raw = list[index]
-        val isVerse = slot == 0
-        val isHadith = slot == 2
-        val title: String? = when {
-            isHadith -> "قال رسول الله صلى الله عليه وسلم"
-            else -> null
-        }
-        val body = when {
-            isVerse -> "﴿ $raw ﴾"
-            isHadith -> "«$raw»"
-            else -> raw
-        }
-        prefs.edit().putInt(key, (index + 1) % list.size).apply()
 
         val manager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
@@ -49,17 +33,50 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
                 NotificationChannel(CHANNEL_ID, "تذكيرات مشكاة", NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
-        manager.notify(
-            4300,
-            NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(title)
-                .setContentText(body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                .setAutoCancel(true)
-                .build()
-        )
+
+        when (action) {
+            NotificationScheduler.ACTION_PRAYER_REMINDER -> {
+                if (prayerIndex !in 0..2) return
+                showNotification(context, manager, 4310 + prayerIndex, null, "لا تنسَ تسجيل صلواتك")
+            }
+            NotificationScheduler.ACTION_ADHKAR -> {
+                val prefs = context.getSharedPreferences("mishkat_rotation", Context.MODE_PRIVATE)
+                val index = prefs.getInt("dhikr_index", 0).mod(NotificationContent.adhkar.size)
+                val dhikr = NotificationContent.adhkar[index]
+                prefs.edit().putInt("dhikr_index", (index + 1) % NotificationContent.adhkar.size).apply()
+                showNotification(context, manager, 4301, null, dhikr)
+            }
+            else -> showRegularNotification(context, manager)
+        }
     }
 
-    companion object { private const val CHANNEL_ID = "mishkat_reminders" }
+    private fun showRegularNotification(context: Context, manager: NotificationManager) {
+        val prefs = context.getSharedPreferences("mishkat_rotation", Context.MODE_PRIVATE)
+        val slot = (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) / 2) % 2
+        val (list, key) = if (slot == 0) {
+            Pair(NotificationContent.verses, "verse_index")
+        } else {
+            Pair(NotificationContent.hadiths, "hadith_index")
+        }
+        val index = prefs.getInt(key, 0).mod(list.size)
+        val raw = list[index]
+        val title: String? = if (slot == 0) null else "قال رسول الله صلى الله عليه وسلم"
+        val body = if (slot == 0) "﴿ $raw ﴾" else "«$raw»"
+        prefs.edit().putInt(key, (index + 1) % list.size).apply()
+        showNotification(context, manager, 4300, title, body)
+    }
+
+    private fun showNotification(context: Context, manager: NotificationManager, id: Int, title: String?, body: String) {
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+        if (!title.isNullOrBlank()) builder.setContentTitle(title)
+        manager.notify(id, builder.build())
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "mishkat_reminders"
+    }
 }
