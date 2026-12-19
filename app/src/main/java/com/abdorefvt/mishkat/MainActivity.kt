@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.widget.Toast
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -82,7 +83,22 @@ class MainActivity : ComponentActivity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return false
-                    return uri.scheme != "https" && uri.scheme != "http"
+                    return when (uri.scheme?.lowercase()) {
+                        "http", "https" -> false
+                        "mailto" -> {
+                            try {
+                                startActivity(Intent(Intent.ACTION_SENDTO, uri))
+                            } catch (_: Exception) {
+                                Toast.makeText(this@MainActivity, "لا يوجد تطبيق بريد إلكتروني مثبت", Toast.LENGTH_LONG).show()
+                            }
+                            true
+                        }
+                        "tel" -> {
+                            try { startActivity(Intent(Intent.ACTION_DIAL, uri)) } catch (_: Exception) { }
+                            true
+                        }
+                        else -> true
+                    }
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
