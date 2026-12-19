@@ -73,7 +73,7 @@ class MediaPlaybackService : Service() {
             .setOngoing(playing)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .addAction(if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, if (playing) "إيقاف مؤقت" else "تشغيل", playPause)
-            .addAction(android.R.drawable.ic_media_stop, "إيقاف", stop)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "إيقاف", stop)
             .setStyle(MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1))
             .build()
     }
