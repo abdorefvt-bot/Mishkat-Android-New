@@ -39,7 +39,7 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
             )
         }
         manager.notify(
-            4300 + slot,
+            4300,
             NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("Mishkat")
