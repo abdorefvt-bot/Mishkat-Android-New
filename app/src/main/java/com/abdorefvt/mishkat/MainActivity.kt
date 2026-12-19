@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
             val alarmManager = getSystemService(android.app.AlarmManager::class.java)
             if (!alarmManager.canScheduleExactAlarms()) {
                 try {
-                    startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
+                    startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).setData(Uri.parse("package:$packageName")) )
                 } catch (_: Exception) {
                     // The scheduler falls back to an inexact idle-aware alarm if access is unavailable.
                 }
