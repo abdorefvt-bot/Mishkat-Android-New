@@ -65,7 +65,7 @@ class MediaPlaybackService : Service() {
         val playPause = servicePendingIntent(if (playing) ACTION_PAUSE else ACTION_PLAY, 1)
         val stop = servicePendingIntent(ACTION_STOP, 2)
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Mishkat")
             .setContentText("تلاوة القرآن الكريم")
             .setContentIntent(activityIntent)
