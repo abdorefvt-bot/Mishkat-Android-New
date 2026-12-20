@@ -45,14 +45,14 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
         when (action) {
             NotificationScheduler.ACTION_PRAYER_REMINDER -> {
                 if (prayerIndex !in 0..2) return
-                showNotification(manager, 4310 + prayerIndex, null, "لا تنسَ تسجيل صلواتك")
+                showNotification(context, manager, 4310 + prayerIndex, null, "لا تنسَ تسجيل صلواتك")
             }
             NotificationScheduler.ACTION_ADHKAR -> {
                 val prefs = context.getSharedPreferences("mishkat_rotation", Context.MODE_PRIVATE)
                 val index = prefs.getInt("dhikr_index", 0).mod(NotificationContent.adhkar.size)
                 val dhikr = NotificationContent.adhkar[index]
                 prefs.edit().putInt("dhikr_index", (index + 1) % NotificationContent.adhkar.size).apply()
-                showNotification(manager, 4301, null, dhikr)
+                showNotification(context, manager, 4301, null, dhikr)
             }
             NotificationScheduler.ACTION_REGULAR -> showRegularNotification(context, manager)
         }
@@ -102,11 +102,11 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
         val raw = list[index]
         val body = if (slot == 0) "﴿ $raw ﴾" else raw
         prefs.edit().putInt(key, (index + 1) % list.size).apply()
-        showNotification(manager, 4300, null, body)
+        showNotification(context, manager, 4300, null, body)
     }
 
-    private fun showNotification(manager: NotificationManager, id: Int, title: String?, body: String) {
-        val builder = NotificationCompat.Builder(contextForNotification, CHANNEL_ID)
+    private fun showNotification(context: Context, manager: NotificationManager, id: Int, title: String?, body: String) {
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -114,9 +114,6 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
         if (!title.isNullOrBlank()) builder.setContentTitle(title)
         manager.notify(id, builder.build())
     }
-
-    // Set by onReceive only; avoids retaining an Activity or WebView.
-    private lateinit var contextForNotification: Context
 
     companion object {
         private const val CHANNEL_ID = "mishkat_reminders"
