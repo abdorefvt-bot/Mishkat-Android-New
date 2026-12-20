@@ -29,33 +29,6 @@ class MainActivity : ComponentActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var restorePositionOnLoad = false
 
-    private val mediaControlReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            val action = intent?.getStringExtra(MediaPlaybackService.EXTRA_CONTROL_ACTION) ?: return
-            val position = intent.getLongExtra(MediaPlaybackService.EXTRA_POSITION, 0L)
-            val script = when (action) {
-                MediaPlaybackService.ACTION_CONTROL_TOGGLE -> """
-                    (function() {
-                      var nodes = Array.from(document.querySelectorAll('audio,video'));
-                      var media = nodes.find(function(item) { return !item.paused && !item.ended; }) || nodes[0];
-                      if (!media) return;
-                      if (media.paused) { var p = media.play(); if (p && p.catch) p.catch(function() {}); }
-                      else media.pause();
-                    })();
-                """.trimIndent()
-                MediaPlaybackService.ACTION_CONTROL_SEEK -> """
-                    (function() {
-                      var nodes = Array.from(document.querySelectorAll('audio,video'));
-                      var media = nodes.find(function(item) { return !item.paused && !item.ended; }) || nodes[0];
-                      if (media) media.currentTime = \${position / 1000.0};
-                    })();
-                """.trimIndent()
-                else -> return
-            }
-            if (::webView.isInitialized) webView.evaluateJavascript(script, null)
-        }
-    }
-
     inner class MediaBridge {
         @JavascriptInterface fun playbackChanged(playing: Boolean) {
             val intent = Intent(this@MainActivity, MediaPlaybackService::class.java)
@@ -63,15 +36,6 @@ class MainActivity : ComponentActivity() {
                 .putExtra(MediaPlaybackService.EXTRA_IS_PLAYING, playing)
             if (playing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
             else startService(intent)
-        }
-
-        @JavascriptInterface fun playbackProgress(positionSeconds: Double, durationSeconds: Double, playing: Boolean) {
-            val intent = Intent(this@MainActivity, MediaPlaybackService::class.java)
-                .setAction(MediaPlaybackService.ACTION_UPDATE_STATE)
-                .putExtra(MediaPlaybackService.EXTRA_IS_PLAYING, playing)
-                .putExtra(MediaPlaybackService.EXTRA_POSITION, (positionSeconds * 1000.0).toLong().coerceAtLeast(0L))
-                .putExtra(MediaPlaybackService.EXTRA_DURATION, (durationSeconds * 1000.0).toLong().coerceAtLeast(0L))
-            startService(intent)
         }
 
         @JavascriptInterface fun savePosition(url: String, scrollX: Int, scrollY: Int) {
@@ -175,12 +139,6 @@ class MainActivity : ComponentActivity() {
         }
         setContentView(webView)
         restorePositionOnLoad = intent?.getBooleanExtra(EXTRA_RESTORE_POSITION, false) == true
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(mediaControlReceiver, IntentFilter(MediaPlaybackService.ACTION_MEDIA_CONTROL), Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(mediaControlReceiver, IntentFilter(MediaPlaybackService.ACTION_MEDIA_CONTROL))
-        }
         if (savedInstanceState == null) {
             val prefs = getSharedPreferences(POSITION_PREFS, MODE_PRIVATE)
             val lastUrl = if (restorePositionOnLoad) prefs.getString(KEY_LAST_URL, null) else null
@@ -217,7 +175,6 @@ class MainActivity : ComponentActivity() {
               window.__mishkatHooksInstalled = true;
               var lastPlaying = null;
               var syncQueued = false;
-              var lastProgressAt = 0;
               var saveQueued = false;
 
               function sync() {
@@ -238,17 +195,6 @@ class MainActivity : ComponentActivity() {
                   lastPlaying = active;
                   try {
                     if (window.MishkatNative) window.MishkatNative.playbackChanged(active);
-                  } catch (e) {}
-                }
-                var now = Date.now();
-                if (current && now - lastProgressAt > 900) {
-                  lastProgressAt = now;
-                  try {
-                    if (window.MishkatNative) window.MishkatNative.playbackProgress(
-                      isFinite(current.currentTime) ? current.currentTime : 0,
-                      isFinite(current.duration) ? current.duration : 0,
-                      active
-                    );
                   } catch (e) {}
                 }
               }
@@ -296,7 +242,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        try { unregisterReceiver(mediaControlReceiver) } catch (_: Exception) { }
         if (::webView.isInitialized) {
             filePathCallback?.onReceiveValue(null)
             webView.stopLoading()
