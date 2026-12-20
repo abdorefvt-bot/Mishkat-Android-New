@@ -56,7 +56,9 @@ object NotificationScheduler {
 
     fun scheduleAdhkar(context: Context) {
         val next = Calendar.getInstance().apply {
-            set(Calendar.MINUTE, 0)
+            // Keep adhkar 15 minutes past the hour to avoid colliding with
+            // the even-hour verse/hadith reminders and half-hour prayer reminders.
+            set(Calendar.MINUTE, 15)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
             val nextThreeHour = ((get(Calendar.HOUR_OF_DAY) / 3) + 1) * 3
