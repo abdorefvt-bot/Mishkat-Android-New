@@ -29,7 +29,11 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
             }
         }
 
-        if (!isDeferred && !reserveNotificationSlot(context, action, prayerIndex)) return
+        if (isDeferred) {
+            if (!allowDeferredDelivery(context, action, prayerIndex)) return
+        } else if (!reserveNotificationSlot(context, action, prayerIndex)) {
+            return
+        }
         if (!NotificationContent.isReady) return
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -65,7 +69,10 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
             val nextAllowed = prefs.getLong(KEY_NEXT_ALLOWED, 0L)
             val deliveryAt = maxOf(now, nextAllowed)
             prefs.edit().putLong(KEY_NEXT_ALLOWED, deliveryAt + MINIMUM_GAP_MS).apply()
-            if (deliveryAt == now) return true
+            if (deliveryAt == now) {
+                prefs.edit().putLong(KEY_LAST_SHOWN, now).apply()
+                return true
+            }
 
             val deferred = Intent(context, NotificationAlarmReceiver::class.java)
                 .setAction(ACTION_DEFERRED)
@@ -84,6 +91,36 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
                 alarms.setExact(AlarmManager.RTC_WAKEUP, deliveryAt, pending)
             }
             return false
+        }
+    }
+
+    private fun allowDeferredDelivery(context: Context, action: String, prayerIndex: Int): Boolean {
+        synchronized(DISPATCH_LOCK) {
+            val prefs = context.getSharedPreferences(DISPATCH_PREFS, Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            val lastShown = prefs.getLong(KEY_LAST_SHOWN, 0L)
+            if (now - lastShown < MINIMUM_GAP_MS) {
+                val retryAt = lastShown + MINIMUM_GAP_MS
+                val deferred = Intent(context, NotificationAlarmReceiver::class.java)
+                    .setAction(ACTION_DEFERRED)
+                    .putExtra(EXTRA_DEFERRED_ACTION, action)
+                    .putExtra(NotificationScheduler.EXTRA_PRAYER_INDEX, prayerIndex)
+                val pending = PendingIntent.getBroadcast(
+                    context, deferredRequestCode(action, prayerIndex), deferred,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val alarms = context.getSystemService(AlarmManager::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarms.canScheduleExactAlarms()) {
+                    alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, retryAt, pending)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, retryAt, pending)
+                } else {
+                    alarms.setExact(AlarmManager.RTC_WAKEUP, retryAt, pending)
+                }
+                return false
+            }
+            prefs.edit().putLong(KEY_LAST_SHOWN, now).apply()
+            return true
         }
     }
 
@@ -121,6 +158,7 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
         private const val EXTRA_DEFERRED_ACTION = "deferred_reminder_action"
         private const val DISPATCH_PREFS = "mishkat_notification_dispatch"
         private const val KEY_NEXT_ALLOWED = "next_allowed_notification_at"
+        private const val KEY_LAST_SHOWN = "last_notification_shown_at"
         private const val MINIMUM_GAP_MS = 5 * 60 * 1000L
         private val DISPATCH_LOCK = Any()
     }
