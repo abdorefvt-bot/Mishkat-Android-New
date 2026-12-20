@@ -20,10 +20,13 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
         val action = if (isDeferred) intent.getStringExtra(EXTRA_DEFERRED_ACTION) else incomingAction
         val prayerIndex = intent.getIntExtra(NotificationScheduler.EXTRA_PRAYER_INDEX, -1)
         if (action == null) return
+        if (action == NotificationScheduler.ACTION_ADHKAR) {
+            NotificationScheduler.cancelLegacyAdhkarAlarm(context)
+            return
+        }
 
         if (!isDeferred) {
             when (action) {
-                NotificationScheduler.ACTION_ADHKAR -> NotificationScheduler.scheduleAdhkar(context)
                 NotificationScheduler.ACTION_PRAYER_REMINDER -> NotificationScheduler.schedulePrayerReminder(context, prayerIndex)
                 else -> NotificationScheduler.scheduleRegular(context)
             }
@@ -50,13 +53,6 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
             NotificationScheduler.ACTION_PRAYER_REMINDER -> {
                 if (prayerIndex !in 0..2) return
                 showNotification(context, manager, 4310 + prayerIndex, null, "لا تنسَ تسجيل صلواتك")
-            }
-            NotificationScheduler.ACTION_ADHKAR -> {
-                val prefs = context.getSharedPreferences("mishkat_rotation", Context.MODE_PRIVATE)
-                val index = prefs.getInt("dhikr_index", 0).mod(NotificationContent.adhkar.size)
-                val dhikr = NotificationContent.adhkar[index]
-                prefs.edit().putInt("dhikr_index", (index + 1) % NotificationContent.adhkar.size).apply()
-                showNotification(context, manager, 4301, null, dhikr)
             }
             NotificationScheduler.ACTION_REGULAR -> showRegularNotification(context, manager)
         }
@@ -132,19 +128,32 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
 
     private fun showRegularNotification(context: Context, manager: NotificationManager) {
         val prefs = context.getSharedPreferences("mishkat_rotation", Context.MODE_PRIVATE)
-        val slot = (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) / 2) % 2
-        val (list, key) = if (slot == 0) Pair(NotificationContent.verses, "verse_index")
-                            else Pair(NotificationContent.hadiths, "hadith_index")
+        val slot = (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) / 3) % 3
+        val (list, key, isVerse) = when (slot) {
+            0 -> Triple(NotificationContent.verses, "verse_index", true)
+            1 -> Triple(NotificationContent.hadiths, "hadith_index", false)
+            else -> Triple(NotificationContent.adhkar, "dhikr_index", false)
+        }
         val index = prefs.getInt(key, 0).mod(list.size)
         val raw = list[index]
-        val body = if (slot == 0) "﴿ $raw ﴾" else raw
+        val body = if (isVerse) "﴿ $raw ﴾" else raw
         prefs.edit().putInt(key, (index + 1) % list.size).apply()
         showNotification(context, manager, 4300, null, body)
     }
 
     private fun showNotification(context: Context, manager: NotificationManager, id: Int, title: String?, body: String) {
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            context,
+            4400,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
+            .setContentIntent(contentPendingIntent)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
