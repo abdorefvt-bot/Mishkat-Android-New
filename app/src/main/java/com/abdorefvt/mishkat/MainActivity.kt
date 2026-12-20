@@ -27,16 +27,60 @@ import androidx.core.content.ContextCompat
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var restorePositionOnLoad = false
+
+    private val mediaControlReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.getStringExtra(MediaPlaybackService.EXTRA_CONTROL_ACTION) ?: return
+            val position = intent.getLongExtra(MediaPlaybackService.EXTRA_POSITION, 0L)
+            val script = when (action) {
+                MediaPlaybackService.ACTION_CONTROL_TOGGLE -> """
+                    (function() {
+                      var nodes = Array.from(document.querySelectorAll('audio,video'));
+                      var media = nodes.find(function(item) { return !item.paused && !item.ended; }) || nodes[0];
+                      if (!media) return;
+                      if (media.paused) { var p = media.play(); if (p && p.catch) p.catch(function() {}); }
+                      else media.pause();
+                    })();
+                """.trimIndent()
+                MediaPlaybackService.ACTION_CONTROL_SEEK -> """
+                    (function() {
+                      var nodes = Array.from(document.querySelectorAll('audio,video'));
+                      var media = nodes.find(function(item) { return !item.paused && !item.ended; }) || nodes[0];
+                      if (media) media.currentTime = \${position / 1000.0};
+                    })();
+                """.trimIndent()
+                else -> return
+            }
+            if (::webView.isInitialized) webView.evaluateJavascript(script, null)
+        }
+    }
 
     inner class MediaBridge {
         @JavascriptInterface fun playbackChanged(playing: Boolean) {
             val intent = Intent(this@MainActivity, MediaPlaybackService::class.java)
-            if (playing) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
-                else startService(intent)
-            } else {
-                stopService(intent)
-            }
+                .setAction(MediaPlaybackService.ACTION_UPDATE_STATE)
+                .putExtra(MediaPlaybackService.EXTRA_IS_PLAYING, playing)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+            else startService(intent)
+        }
+
+        @JavascriptInterface fun playbackProgress(positionSeconds: Double, durationSeconds: Double, playing: Boolean) {
+            val intent = Intent(this@MainActivity, MediaPlaybackService::class.java)
+                .setAction(MediaPlaybackService.ACTION_UPDATE_STATE)
+                .putExtra(MediaPlaybackService.EXTRA_IS_PLAYING, playing)
+                .putExtra(MediaPlaybackService.EXTRA_POSITION, (positionSeconds * 1000.0).toLong().coerceAtLeast(0L))
+                .putExtra(MediaPlaybackService.EXTRA_DURATION, (durationSeconds * 1000.0).toLong().coerceAtLeast(0L))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+            else startService(intent)
+        }
+
+        @JavascriptInterface fun savePosition(url: String, scrollX: Int, scrollY: Int) {
+            getSharedPreferences(POSITION_PREFS, MODE_PRIVATE).edit()
+                .putString(KEY_LAST_URL, url)
+                .putInt(KEY_SCROLL_X, scrollX)
+                .putInt(KEY_SCROLL_Y, scrollY)
+                .apply()
         }
     }
 
@@ -98,6 +142,13 @@ class MainActivity : ComponentActivity() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     installMediaHooks()
+                    if (restorePositionOnLoad) {
+                        val prefs = getSharedPreferences(POSITION_PREFS, MODE_PRIVATE)
+                        val y = prefs.getInt(KEY_SCROLL_Y, 0)
+                        val x = prefs.getInt(KEY_SCROLL_X, 0)
+                        webView.evaluateJavascript("window.scrollTo($x, $y);", null)
+                        restorePositionOnLoad = false
+                    }
                 }
             }
             webChromeClient = object : WebChromeClient() {
@@ -124,7 +175,21 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContentView(webView)
-        if (savedInstanceState == null) webView.loadUrl("https://mishkaatt.framer.website/") else webView.restoreState(savedInstanceState)
+        restorePositionOnLoad = intent?.getBooleanExtra(EXTRA_RESTORE_POSITION, false) == true
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(mediaControlReceiver, IntentFilter(MediaPlaybackService.ACTION_MEDIA_CONTROL), Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(mediaControlReceiver, IntentFilter(MediaPlaybackService.ACTION_MEDIA_CONTROL))
+        }
+        if (savedInstanceState == null) {
+            val prefs = getSharedPreferences(POSITION_PREFS, MODE_PRIVATE)
+            val lastUrl = if (restorePositionOnLoad) prefs.getString(KEY_LAST_URL, null) else null
+            val safeUrl = lastUrl?.takeIf { it.startsWith("https://mishkaat.framer.website/") }
+            webView.loadUrl(safeUrl ?: START_URL)
+        } else {
+            webView.restoreState(savedInstanceState)
+        }
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
@@ -153,17 +218,22 @@ class MainActivity : ComponentActivity() {
               window.__mishkatHooksInstalled = true;
               var lastPlaying = null;
               var syncQueued = false;
+              var lastProgressAt = 0;
+              var saveQueued = false;
 
               function sync() {
                 syncQueued = false;
                 var nodes = document.querySelectorAll('audio,video');
                 var active = false;
+                var current = null;
                 for (var i = 0; i < nodes.length; i++) {
                   var media = nodes[i];
                   if (!media.paused && !media.ended) {
                     active = true;
+                    current = media;
                     break;
                   }
+                  if (!current) current = media;
                 }
                 if (lastPlaying !== active) {
                   lastPlaying = active;
@@ -171,7 +241,34 @@ class MainActivity : ComponentActivity() {
                     if (window.MishkatNative) window.MishkatNative.playbackChanged(active);
                   } catch (e) {}
                 }
+                var now = Date.now();
+                if (current && now - lastProgressAt > 900) {
+                  lastProgressAt = now;
+                  try {
+                    if (window.MishkatNative) window.MishkatNative.playbackProgress(
+                      isFinite(current.currentTime) ? current.currentTime : 0,
+                      isFinite(current.duration) ? current.duration : 0,
+                      active
+                    );
+                  } catch (e) {}
+                }
               }
+
+              function savePosition() {
+                saveQueued = false;
+                try {
+                  if (window.MishkatNative) window.MishkatNative.savePosition(
+                    window.location.href, window.scrollX || 0, window.scrollY || 0
+                  );
+                } catch (e) {}
+              }
+
+              window.addEventListener('scroll', function() {
+                if (saveQueued) return;
+                saveQueued = true;
+                window.setTimeout(savePosition, 350);
+              }, {passive:true});
+              window.addEventListener('pagehide', savePosition);
 
               function scheduleSync() {
                 if (syncQueued) return;
@@ -185,7 +282,7 @@ class MainActivity : ComponentActivity() {
 
               // Media events do not bubble, so capture them at document level.
               // This avoids polling the entire page every 500ms.
-              ['play', 'playing', 'pause', 'ended', 'emptied', 'abort'].forEach(function(eventName) {
+              ['play', 'playing', 'pause', 'ended', 'emptied', 'abort', 'timeupdate', 'durationchange', 'seeked'].forEach(function(eventName) {
                 document.addEventListener(eventName, scheduleSync, true);
               });
 
@@ -200,6 +297,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        try { unregisterReceiver(mediaControlReceiver) } catch (_: Exception) { }
         if (::webView.isInitialized) {
             filePathCallback?.onReceiveValue(null)
             webView.stopLoading()
@@ -213,9 +311,22 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed()
     }
 
+    companion object {
+        const val EXTRA_RESTORE_POSITION = "restore_last_web_position"
+        private const val START_URL = "https://mishkaat.framer.website/"
+        private const val POSITION_PREFS = "mishkat_web_position"
+        private const val KEY_LAST_URL = "last_url"
+        private const val KEY_SCROLL_X = "scroll_x"
+        private const val KEY_SCROLL_Y = "scroll_y"
+    }
 }
