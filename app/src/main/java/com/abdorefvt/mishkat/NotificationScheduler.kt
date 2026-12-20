@@ -9,7 +9,7 @@ import java.util.Calendar
 
 object NotificationScheduler {
     private const val REGULAR_REQUEST_CODE = 4201
-    private const val ADHKAR_REQUEST_CODE = 4202
+    private const val LEGACY_ADHKAR_REQUEST_CODE = 4202
     private val PRAYER_REQUEST_CODES = intArrayOf(4210, 4211, 4212)
     private val PRAYER_TIMES = arrayOf(
         intArrayOf(10, 30),
@@ -20,7 +20,7 @@ object NotificationScheduler {
     fun scheduleAll(context: Context) {
         if (!NotificationContent.isReady) return
         scheduleRegular(context)
-        scheduleAdhkar(context)
+        cancelLegacyAdhkarAlarm(context)
         schedulePrayerReminders(context)
     }
 
@@ -43,7 +43,7 @@ object NotificationScheduler {
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-            val nextEvenHour = ((get(Calendar.HOUR_OF_DAY) / 2) + 1) * 2
+            val nextEvenHour = ((get(Calendar.HOUR_OF_DAY) / 3) + 1) * 3
             if (nextEvenHour >= 24) {
                 add(Calendar.DAY_OF_YEAR, 1)
                 set(Calendar.HOUR_OF_DAY, 0)
@@ -54,22 +54,18 @@ object NotificationScheduler {
         scheduleAlarm(context, REGULAR_REQUEST_CODE, Intent(context, NotificationAlarmReceiver::class.java).setAction(ACTION_REGULAR), next)
     }
 
-    fun scheduleAdhkar(context: Context) {
-        val next = Calendar.getInstance().apply {
-            // Keep adhkar 15 minutes past the hour to avoid colliding with
-            // the even-hour verse/hadith reminders and half-hour prayer reminders.
-            set(Calendar.MINUTE, 15)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-            val nextThreeHour = ((get(Calendar.HOUR_OF_DAY) / 3) + 1) * 3
-            if (nextThreeHour >= 24) {
-                add(Calendar.DAY_OF_YEAR, 1)
-                set(Calendar.HOUR_OF_DAY, 0)
-            } else {
-                set(Calendar.HOUR_OF_DAY, nextThreeHour)
-            }
-        }.timeInMillis
-        scheduleAlarm(context, ADHKAR_REQUEST_CODE, Intent(context, NotificationAlarmReceiver::class.java).setAction(ACTION_ADHKAR), next)
+    fun cancelLegacyAdhkarAlarm(context: Context) {
+        val intent = Intent(context, NotificationAlarmReceiver::class.java).setAction(ACTION_ADHKAR)
+        val pending = PendingIntent.getBroadcast(
+            context,
+            LEGACY_ADHKAR_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (pending != null) {
+            context.getSystemService(AlarmManager::class.java).cancel(pending)
+            pending.cancel()
+        }
     }
 
     fun schedulePrayerReminders(context: Context) {
