@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
             val intent = Intent(this@MainActivity, MediaPlaybackService::class.java)
                 .setAction(MediaPlaybackService.ACTION_UPDATE_STATE)
                 .putExtra(MediaPlaybackService.EXTRA_IS_PLAYING, playing)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+            if (playing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
             else startService(intent)
         }
 
@@ -71,8 +71,7 @@ class MainActivity : ComponentActivity() {
                 .putExtra(MediaPlaybackService.EXTRA_IS_PLAYING, playing)
                 .putExtra(MediaPlaybackService.EXTRA_POSITION, (positionSeconds * 1000.0).toLong().coerceAtLeast(0L))
                 .putExtra(MediaPlaybackService.EXTRA_DURATION, (durationSeconds * 1000.0).toLong().coerceAtLeast(0L))
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
-            else startService(intent)
+            startService(intent)
         }
 
         @JavascriptInterface fun savePosition(url: String, scrollX: Int, scrollY: Int) {
