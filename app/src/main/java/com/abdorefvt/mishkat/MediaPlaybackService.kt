@@ -167,7 +167,7 @@ class MediaPlaybackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val CHANNEL_ID = "mishkat_background_audio"
+        const val CHANNEL_ID = "mishkat_background_audio_v2"
         const val NOTIFICATION_ID = 4101
         const val ACTION_UPDATE_STATE = "com.abdorefvt.mishkat.UPDATE_MEDIA_STATE"
         const val ACTION_MEDIA_CONTROL = "com.abdorefvt.mishkat.MEDIA_CONTROL"
