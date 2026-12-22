@@ -51,16 +51,6 @@ class MainActivity : ComponentActivity() {
             else startService(intent)
         }
 
-        @JavascriptInterface fun updatePlaybackMetadata(title: String, reader: String, imageUrl: String) {
-            val intent = Intent(this@MainActivity, MediaPlaybackService::class.java)
-                .setAction(MediaPlaybackService.ACTION_UPDATE_METADATA)
-                .putExtra(MediaPlaybackService.EXTRA_TRACK_TITLE, title)
-                .putExtra(MediaPlaybackService.EXTRA_READER_NAME, reader)
-                .putExtra(MediaPlaybackService.EXTRA_READER_IMAGE, imageUrl)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
-            else startService(intent)
-        }
-
         @JavascriptInterface fun savePosition(url: String, scrollX: Int, scrollY: Int) {
             getSharedPreferences(POSITION_PREFS, MODE_PRIVATE).edit()
                 .putString(KEY_LAST_URL, url)
@@ -207,7 +197,7 @@ class MainActivity : ComponentActivity() {
                 setImageDrawable(null)
             }
         }
-        val size = (190 * resources.displayMetrics.density).toInt()
+        val size = (200 * resources.displayMetrics.density).toInt()
         overlay.addView(logo, FrameLayout.LayoutParams(size, size, android.view.Gravity.CENTER))
         return overlay
     }
@@ -297,86 +287,25 @@ class MainActivity : ComponentActivity() {
               if (window.__mishkatHooksInstalled) return;
               window.__mishkatHooksInstalled = true;
               var lastPlaying = null;
-              var lastMetadata = '';
               var syncQueued = false;
               var saveQueued = false;
-
-              function cleanText(value) {
-                return (value || '').replace(/\\s+/g, ' ').trim();
-              }
-
-              function firstText(root, selectors) {
-                for (var i = 0; i < selectors.length; i++) {
-                  var el = root && root.querySelector(selectors[i]);
-                  var value = cleanText(el && (el.getAttribute('data-title') || el.getAttribute('data-reader') || el.textContent));
-                  if (value) return value;
-                }
-                return '';
-              }
-
-              function readMetadata(media) {
-                var titleSelectors = '[data-track-title], [data-title], .track-title, .audio-title, .recitation-title, [class*="track-title"], [class*="audio-title"], [class*="recitation-title"]';
-                var readerSelectors = '[data-reader], [data-reciter], [data-artist], .reader-name, .reciter-name, .artist-name, [class*="reader"], [class*="reciter"], [class*="artist"]';
-                var title = '';
-                var reader = '';
-                var image = '';
-                var node = media;
-                for (var depth = 0; node && depth < 6; depth++, node = node.parentElement) {
-                  if (!title) title = firstText(node, titleSelectors);
-                  if (!reader) reader = firstText(node, readerSelectors);
-                  if (!image) {
-                    var img = node.querySelector('img');
-                    if (img && img.currentSrc) image = img.currentSrc;
-                  }
-                  if (title && reader && image) break;
-                }
-                if (!title) {
-                  var titleNode = document.querySelector(titleSelectors);
-                  title = cleanText(titleNode && (titleNode.getAttribute('data-track-title') || titleNode.getAttribute('data-title') || titleNode.textContent));
-                }
-                if (!reader) {
-                  var readerNode = document.querySelector(readerSelectors);
-                  reader = cleanText(readerNode && (readerNode.getAttribute('data-reader') || readerNode.getAttribute('data-reciter') || readerNode.getAttribute('data-artist') || readerNode.textContent));
-                }
-                if (!image) {
-                  var cover = document.querySelector('[class*="reader"] img, [class*="reciter"] img, [class*="cover"] img, [class*="avatar"] img');
-                  if (cover) image = cover.currentSrc || cover.src || '';
-                }
-                if (!title && media && media.currentSrc) {
-                  try { title = decodeURIComponent(media.currentSrc.split('/').pop().split('?')[0]).replace(/\\.[a-z0-9]+$/i, '').replace(/[-_]/g, ' '); } catch (e) {}
-                }
-                return { title: title || 'تشغيل التلاوة', reader: reader || 'مشكاة', image: image };
-              }
 
               function sync() {
                 syncQueued = false;
                 var nodes = document.querySelectorAll('audio,video');
                 var active = false;
-                var current = null;
                 for (var i = 0; i < nodes.length; i++) {
                   var media = nodes[i];
                   if (!media.paused && !media.ended) {
                     active = true;
-                    current = media;
                     break;
                   }
-                  if (!current) current = media;
                 }
                 if (lastPlaying !== active) {
                   lastPlaying = active;
                   try {
                     if (window.MishkatNative) window.MishkatNative.playbackChanged(active);
                   } catch (e) {}
-                }
-                if (active && current) {
-                  var meta = readMetadata(current);
-                  var signature = [meta.title, meta.reader, meta.image].join('|');
-                  if (signature !== lastMetadata) {
-                    lastMetadata = signature;
-                    try {
-                      if (window.MishkatNative) window.MishkatNative.updatePlaybackMetadata(meta.title, meta.reader, meta.image);
-                    } catch (e) {}
-                  }
                 }
               }
 
