@@ -11,8 +11,15 @@ import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.graphics.drawable.PictureDrawable
 import android.view.View
 import android.widget.Toast
+import android.widget.FrameLayout
+import android.widget.ImageView
+import com.caverock.androidsvg.SVG
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -26,6 +33,12 @@ import androidx.core.content.ContextCompat
 
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
+    private lateinit var rootContainer: FrameLayout
+    private lateinit var splashOverlay: View
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val splashStartedAt = SystemClock.elapsedRealtime()
+    private var splashDismissed = false
+    private var pageLoadFinished = false
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var restorePositionOnLoad = false
 
@@ -105,6 +118,9 @@ class MainActivity : ComponentActivity() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     installMediaHooks()
+                    pageLoadFinished = true
+                    mainHandler.removeCallbacks(splashReadinessPoll)
+                    mainHandler.post(splashReadinessPoll)
                     if (restorePositionOnLoad) {
                         val prefs = getSharedPreferences(POSITION_PREFS, MODE_PRIVATE)
                         val y = prefs.getInt(KEY_SCROLL_Y, 0)
@@ -137,7 +153,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        setContentView(webView)
+        rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(android.graphics.Color.WHITE)
+            addView(webView, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+        }
+        splashOverlay = createSplashOverlay()
+        rootContainer.addView(splashOverlay, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        setContentView(rootContainer)
         restorePositionOnLoad = intent?.getBooleanExtra(EXTRA_RESTORE_POSITION, false) == true
         if (savedInstanceState == null) {
             val prefs = getSharedPreferences(POSITION_PREFS, MODE_PRIVATE)
@@ -153,6 +181,91 @@ class MainActivity : ComponentActivity() {
             requestExactAlarmAccess()
         }
         NotificationScheduler.schedule(this)
+    }
+
+    private fun createSplashOverlay(): View {
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(android.graphics.Color.WHITE)
+            elevation = 1000f
+        }
+        val logo = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            try {
+                val svg = SVG.getFromAsset(assets, "splash_logo.svg")
+                setImageDrawable(PictureDrawable(svg.renderToPicture()))
+            } catch (_: Exception) {
+                setImageDrawable(null)
+            }
+        }
+        val size = (164 * resources.displayMetrics.density).toInt()
+        overlay.addView(logo, FrameLayout.LayoutParams(size, size, android.view.Gravity.CENTER))
+        return overlay
+    }
+
+    private val splashReadinessPoll = object : Runnable {
+        override fun run() {
+            if (splashDismissed || !pageLoadFinished || !::webView.isInitialized) return
+            webView.evaluateJavascript("""
+                (function() {
+                  try {
+                    if (document.readyState !== 'complete' || !document.body) return false;
+                    if (document.fonts && document.fonts.status !== 'loaded') return false;
+                    var images = Array.prototype.slice.call(document.images || []);
+                    var visibleImagesReady = images.every(function(img) {
+                      var r = img.getBoundingClientRect();
+                      var visible = r.width > 0 && r.height > 0 &&
+                        r.bottom > 0 && r.right > 0 &&
+                        r.top < window.innerHeight && r.left < window.innerWidth;
+                      return !visible || img.complete;
+                    });
+                    if (!visibleImagesReady) return false;
+                    var signature = [
+                      document.documentElement.scrollWidth,
+                      document.documentElement.scrollHeight,
+                      document.body.scrollWidth,
+                      document.body.scrollHeight,
+                      window.innerWidth,
+                      window.innerHeight,
+                      images.filter(function(img) {
+                        var r = img.getBoundingClientRect();
+                        return r.width > 0 && r.height > 0 &&
+                          r.bottom > 0 && r.right > 0 &&
+                          r.top < window.innerHeight && r.left < window.innerWidth;
+                      }).length
+                    ].join(':');
+                    if (window.__mishkatSplashSignature === signature) {
+                      window.__mishkatSplashStable = (window.__mishkatSplashStable || 0) + 1;
+                    } else {
+                      window.__mishkatSplashSignature = signature;
+                      window.__mishkatSplashStable = 0;
+                    }
+                    return window.__mishkatSplashStable >= 3;
+                  } catch (e) { return false; }
+                })();
+            """.trimIndent()) { result ->
+                if (splashDismissed) return@evaluateJavascript
+                val ready = result == "true"
+                if (ready && SystemClock.elapsedRealtime() - splashStartedAt >= 2000L) {
+                    dismissSplashOverlay()
+                } else {
+                    mainHandler.postDelayed(this, 250L)
+                }
+            }
+        }
+    }
+
+    private fun dismissSplashOverlay() {
+        if (splashDismissed) return
+        splashDismissed = true
+        splashOverlay.animate()
+            .alpha(0f)
+            .setDuration(180L)
+            .withEndAction {
+                if (::rootContainer.isInitialized && splashOverlay.parent === rootContainer) {
+                    rootContainer.removeView(splashOverlay)
+                }
+            }
+            .start()
     }
 
     private fun requestExactAlarmAccess() {
@@ -242,6 +355,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(splashReadinessPoll)
         if (::webView.isInitialized) {
             filePathCallback?.onReceiveValue(null)
             webView.stopLoading()
