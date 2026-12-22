@@ -31,4 +31,5 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.10.0")
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.media:media:1.7.0")
+    implementation("com.caverock:androidsvg-aar:1.4")
 }
