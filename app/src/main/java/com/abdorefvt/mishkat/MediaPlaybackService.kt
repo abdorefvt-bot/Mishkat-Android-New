@@ -27,8 +27,17 @@ class MediaPlaybackService : Service() {
         if (intent?.action == ACTION_UPDATE_STATE) {
             isPlaying = intent.getBooleanExtra(EXTRA_IS_PLAYING, isPlaying)
         }
+
+        if (!isPlaying) {
+            releasePlaybackWakeLock()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        // The foreground notification exists only while audio is actually playing.
         startForeground(NOTIFICATION_ID, buildNotification())
-        if (isPlaying) acquirePlaybackWakeLock() else releasePlaybackWakeLock()
+        acquirePlaybackWakeLock()
         return START_NOT_STICKY
     }
 
@@ -52,13 +61,17 @@ class MediaPlaybackService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("التلاوة تعمل في الخلفية")
+            .setContentTitle("مشكاة")
+            .setContentText("التلاوة تعمل في الخلفية")
             .setContentIntent(contentIntent)
+            .setColor(android.graphics.Color.rgb(110, 32, 51))
+            .setColorized(true)
+            .setShowWhen(false)
             .setOngoing(true)
             .setSilent(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .build()
     }
 
