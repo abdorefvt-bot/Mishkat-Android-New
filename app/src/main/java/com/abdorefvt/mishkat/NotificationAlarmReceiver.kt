@@ -18,7 +18,7 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
         when (action) {
             NotificationScheduler.ACTION_REGULAR -> {
                 NotificationScheduler.scheduleRegular(context)
-                deliver(context, NotificationCoordinator.TYPE_REGULAR, false, -1)
+                deliver(context, NotificationCoordinator.TYPE_VERSE, false, -1)
             }
             NotificationScheduler.ACTION_PRAYER_REMINDER -> {
                 val index = intent.getIntExtra(NotificationScheduler.EXTRA_PRAYER_INDEX, -1)
