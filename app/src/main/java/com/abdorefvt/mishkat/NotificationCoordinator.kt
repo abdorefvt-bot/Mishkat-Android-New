@@ -44,7 +44,7 @@ object NotificationCoordinator {
             .putExtra(NotificationAlarmReceiver.EXTRA_FIXED, fixed)
             .putExtra(NotificationAlarmReceiver.EXTRA_INDEX, index)
         val pending = PendingIntent.getBroadcast(
-            context, REQUEST_CODE + if (fixed) 1 else 0, intent,
+            context, REQUEST_CODE + if (fixed) (index + 1) else 0, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val alarms = context.getSystemService(AlarmManager::class.java)
