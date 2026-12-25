@@ -10,61 +10,44 @@ import java.util.Calendar
 object NotificationScheduler {
     private const val REGULAR_REQUEST_CODE = 4201
     private const val LEGACY_ADHKAR_REQUEST_CODE = 4202
+    private const val FRIDAY_REQUEST_CODE = 4220
     private val PRAYER_REQUEST_CODES = intArrayOf(4210, 4211, 4212)
-    private val PRAYER_TIMES = arrayOf(
-        intArrayOf(10, 30),
-        intArrayOf(15, 30),
-        intArrayOf(20, 30)
-    )
+    private val PRAYER_TIMES = arrayOf(intArrayOf(10, 30), intArrayOf(16, 30), intArrayOf(21, 30))
 
     fun scheduleAll(context: Context) {
         if (!NotificationContent.isReady) return
         scheduleRegular(context)
         cancelLegacyAdhkarAlarm(context)
         schedulePrayerReminders(context)
+        scheduleFridayReminder(context)
     }
 
     fun schedule(context: Context) = scheduleAll(context)
 
     fun scheduleRegular(context: Context) {
-        // Remove the previous version's action-less alarm so it cannot duplicate a reminder after update.
-        val legacyPending = PendingIntent.getBroadcast(
-            context,
-            REGULAR_REQUEST_CODE,
+        val legacy = PendingIntent.getBroadcast(context, REGULAR_REQUEST_CODE,
             Intent(context, NotificationAlarmReceiver::class.java),
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        )
-        if (legacyPending != null) {
-            context.getSystemService(AlarmManager::class.java).cancel(legacyPending)
-            legacyPending.cancel()
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
+        if (legacy != null) {
+            context.getSystemService(AlarmManager::class.java).cancel(legacy)
+            legacy.cancel()
         }
-
         val next = Calendar.getInstance().apply {
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
+            set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             val nextEvenHour = ((get(Calendar.HOUR_OF_DAY) / 3) + 1) * 3
-            if (nextEvenHour >= 24) {
-                add(Calendar.DAY_OF_YEAR, 1)
-                set(Calendar.HOUR_OF_DAY, 0)
-            } else {
-                set(Calendar.HOUR_OF_DAY, nextEvenHour)
-            }
+            if (nextEvenHour >= 24) { add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0) }
+            else set(Calendar.HOUR_OF_DAY, nextEvenHour)
         }.timeInMillis
-        scheduleAlarm(context, REGULAR_REQUEST_CODE, Intent(context, NotificationAlarmReceiver::class.java).setAction(ACTION_REGULAR), next)
+        scheduleAlarm(context, REGULAR_REQUEST_CODE,
+            Intent(context, NotificationAlarmReceiver::class.java).setAction(ACTION_REGULAR), next)
     }
 
     fun cancelLegacyAdhkarAlarm(context: Context) {
-        val intent = Intent(context, NotificationAlarmReceiver::class.java).setAction(ACTION_ADHKAR)
-        val pending = PendingIntent.getBroadcast(
-            context,
-            LEGACY_ADHKAR_REQUEST_CODE,
-            intent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        )
+        val pending = PendingIntent.getBroadcast(context, LEGACY_ADHKAR_REQUEST_CODE,
+            Intent(context, NotificationAlarmReceiver::class.java).setAction(ACTION_ADHKAR),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
         if (pending != null) {
-            context.getSystemService(AlarmManager::class.java).cancel(pending)
-            pending.cancel()
+            context.getSystemService(AlarmManager::class.java).cancel(pending); pending.cancel()
         }
     }
 
@@ -76,38 +59,41 @@ object NotificationScheduler {
         if (index !in PRAYER_TIMES.indices) return
         val (hour, minute) = PRAYER_TIMES[index]
         val next = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
+            set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
         }.timeInMillis
-        val intent = Intent(context, NotificationAlarmReceiver::class.java)
-            .setAction(ACTION_PRAYER_REMINDER)
-            .putExtra(EXTRA_PRAYER_INDEX, index)
-        scheduleAlarm(context, PRAYER_REQUEST_CODES[index], intent, next)
+        scheduleAlarm(context, PRAYER_REQUEST_CODES[index],
+            Intent(context, NotificationAlarmReceiver::class.java).setAction(ACTION_PRAYER_REMINDER)
+                .putExtra(EXTRA_PRAYER_INDEX, index), next)
+    }
+
+    fun scheduleFridayReminder(context: Context) {
+        val next = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_WEEK, Calendar.FRIDAY)
+            set(Calendar.HOUR_OF_DAY, 10); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= System.currentTimeMillis()) add(Calendar.WEEK_OF_YEAR, 1)
+        }.timeInMillis
+        scheduleAlarm(context, FRIDAY_REQUEST_CODE,
+            Intent(context, NotificationAlarmReceiver::class.java).setAction(ACTION_FRIDAY_REMINDER), next)
     }
 
     private fun scheduleAlarm(context: Context, requestCode: Int, intent: Intent, triggerAt: Long) {
-        val alarmManager = context.getSystemService(AlarmManager::class.java)
-        val pending = PendingIntent.getBroadcast(
-            context,
-            requestCode,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        alarmManager.cancel(pending)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-        } else {
-            alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-        }
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val pending = PendingIntent.getBroadcast(context, requestCode, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        alarms.cancel(pending)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarms.canScheduleExactAlarms())
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+        else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
+            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+        else alarms.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pending)
     }
 
     const val ACTION_REGULAR = "com.abdorefvt.mishkat.ACTION_REGULAR_REMINDER"
     const val ACTION_ADHKAR = "com.abdorefvt.mishkat.ACTION_ADHKAR_REMINDER"
     const val ACTION_PRAYER_REMINDER = "com.abdorefvt.mishkat.ACTION_PRAYER_REMINDER"
+    const val ACTION_FRIDAY_REMINDER = "com.abdorefvt.mishkat.ACTION_FRIDAY_REMINDER"
     const val EXTRA_PRAYER_INDEX = "prayer_reminder_index"
 }
