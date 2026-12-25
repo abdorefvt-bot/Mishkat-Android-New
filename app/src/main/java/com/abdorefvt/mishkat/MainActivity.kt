@@ -47,8 +47,13 @@ class MainActivity : ComponentActivity() {
             val intent = Intent(this@MainActivity, MediaPlaybackService::class.java)
                 .setAction(MediaPlaybackService.ACTION_UPDATE_STATE)
                 .putExtra(MediaPlaybackService.EXTRA_IS_PLAYING, playing)
-            if (playing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
-            else startService(intent)
+            if (playing) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+                else startService(intent)
+            } else {
+                // Do not create a background playback service just because the page reports "not playing".
+                stopService(intent)
+            }
         }
 
         @JavascriptInterface fun savePosition(url: String, scrollX: Int, scrollY: Int) {
@@ -286,7 +291,9 @@ class MainActivity : ComponentActivity() {
             (function() {
               if (window.__mishkatHooksInstalled) return;
               window.__mishkatHooksInstalled = true;
-              var lastPlaying = null;
+              // Treat the initial idle state as already synchronized. This prevents
+              // opening the app from creating a playback notification.
+              var lastPlaying = false;
               var syncQueued = false;
               var saveQueued = false;
 
