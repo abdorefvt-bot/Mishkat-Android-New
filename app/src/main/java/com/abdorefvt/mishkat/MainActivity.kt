@@ -171,16 +171,18 @@ class MainActivity : ComponentActivity() {
         rootContainer = FrameLayout(this).apply {
             setBackgroundColor(android.graphics.Color.WHITE)
             ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
-                val safeInsets = WindowInsetsCompat.Type.systemBars() or
-                    WindowInsetsCompat.Type.displayCutout()
-                val safeArea = insets.getInsets(safeInsets)
+                val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                val displayCutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+                // The status-bar inset already reserves the top safe area on modern Android.
+                // Do not take the cutout's top inset as well: some devices report an
+                // oversized cutout inset, creating an unnecessarily large blank band.
+                // Keep cutout protection on the sides and bottom for landscape/notched layouts.
+                val topInset = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+                val leftInset = maxOf(systemBars.left, displayCutout.left)
+                val rightInset = maxOf(systemBars.right, displayCutout.right)
+                val bottomInset = maxOf(systemBars.bottom, displayCutout.bottom)
                 // Assign absolute inset values on every dispatch; never accumulate padding.
-                view.setPadding(
-                    safeArea.left,
-                    safeArea.top,
-                    safeArea.right,
-                    safeArea.bottom
-                )
+                view.setPadding(leftInset, topInset, rightInset, bottomInset)
                 insets
             }
             addView(webView, FrameLayout.LayoutParams(
