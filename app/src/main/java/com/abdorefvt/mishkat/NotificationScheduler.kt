@@ -12,12 +12,18 @@ object NotificationScheduler {
     private const val LEGACY_ADHKAR_REQUEST_CODE = 4202
     private const val FRIDAY_REQUEST_CODE = 4220
     private val PRAYER_REQUEST_CODES = intArrayOf(4210, 4211, 4212)
+    private val LEGACY_DEFERRED_REQUEST_CODES = intArrayOf(4251, 4252, 4253, 4254, 4255)
     private val PRAYER_TIMES = arrayOf(intArrayOf(10, 30), intArrayOf(16, 30), intArrayOf(21, 30))
 
     fun scheduleAll(context: Context) {
         if (!NotificationContent.isReady) return
-        scheduleRegular(context)
+        // Remove alarms left by older scheduler implementations before installing
+        // the single current schedule. In particular, old deferred reminders used
+        // request codes 4251..4255 and could fire long after their original slot.
+        cancelLegacyRegularAlarm(context)
         cancelLegacyAdhkarAlarm(context)
+        cancelLegacyDeferredAlarms(context)
+        scheduleRegular(context)
         schedulePrayerReminders(context)
         scheduleFridayReminder(context)
     }
@@ -40,6 +46,30 @@ object NotificationScheduler {
         }.timeInMillis
         scheduleAlarm(context, REGULAR_REQUEST_CODE,
             Intent(context, NotificationAlarmReceiver::class.java).setAction(ACTION_REGULAR), next)
+    }
+
+    private fun cancelLegacyRegularAlarm(context: Context) {
+        val pending = PendingIntent.getBroadcast(context, REGULAR_REQUEST_CODE,
+            Intent(context, NotificationAlarmReceiver::class.java),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
+        if (pending != null) {
+            context.getSystemService(AlarmManager::class.java).cancel(pending)
+            pending.cancel()
+        }
+    }
+
+    private fun cancelLegacyDeferredAlarms(context: Context) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        for (requestCode in LEGACY_DEFERRED_REQUEST_CODES) {
+            val pending = PendingIntent.getBroadcast(context, requestCode,
+                Intent(context, NotificationAlarmReceiver::class.java)
+                    .setAction(NotificationAlarmReceiver.ACTION_DEFERRED),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
+            if (pending != null) {
+                alarms.cancel(pending)
+                pending.cancel()
+            }
+        }
     }
 
     fun cancelLegacyAdhkarAlarm(context: Context) {
