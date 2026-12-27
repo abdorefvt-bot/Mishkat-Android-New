@@ -28,6 +28,9 @@ import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
@@ -80,9 +83,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.Theme_Mishkat)
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.WHITE
-        window.navigationBarColor = android.graphics.Color.WHITE
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        // Draw edge-to-edge, then keep the WebView inside the safe system-bar/cutout area.
+        // The root background remains white behind both system bars.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
         webView = WebView(this).apply {
             setBackgroundColor(android.graphics.Color.WHITE)
             settings.apply {
@@ -158,6 +170,19 @@ class MainActivity : ComponentActivity() {
         }
         rootContainer = FrameLayout(this).apply {
             setBackgroundColor(android.graphics.Color.WHITE)
+            ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+                val safeInsets = WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout()
+                val safeArea = insets.getInsets(safeInsets)
+                // Assign absolute inset values on every dispatch; never accumulate padding.
+                view.setPadding(
+                    safeArea.left,
+                    safeArea.top,
+                    safeArea.right,
+                    safeArea.bottom
+                )
+                insets
+            }
             addView(webView, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -169,6 +194,7 @@ class MainActivity : ComponentActivity() {
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
         setContentView(rootContainer)
+        ViewCompat.requestApplyInsets(rootContainer)
         restorePositionOnLoad = intent?.getBooleanExtra(EXTRA_RESTORE_POSITION, false) == true
         if (savedInstanceState == null) {
             val prefs = getSharedPreferences(POSITION_PREFS, MODE_PRIVATE)
