@@ -2,10 +2,8 @@ package com.abdorefvt.mishkat
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.provider.Settings
 import android.net.Uri
 import android.content.pm.PackageManager
