@@ -173,11 +173,18 @@ class MainActivity : ComponentActivity() {
             ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
                 val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
                 val displayCutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-                // The status-bar inset already reserves the top safe area on modern Android.
-                // Do not take the cutout's top inset as well: some devices report an
-                // oversized cutout inset, creating an unnecessarily large blank band.
+                // Reserve only the actual status-bar row (clock, battery and status icons).
+                // On some edge-to-edge devices, the reported top inset also includes a
+                // larger camera-cutout safe area; cap it to Android's status-bar dimension.
                 // Keep cutout protection on the sides and bottom for landscape/notched layouts.
-                val topInset = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+                val reportedTopInset = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+                val statusBarHeightId = resources.getIdentifier("status_bar_height", "dimen", "android")
+                val statusBarHeight = if (statusBarHeightId != 0) {
+                    resources.getDimensionPixelSize(statusBarHeightId)
+                } else {
+                    reportedTopInset
+                }
+                val topInset = minOf(reportedTopInset, statusBarHeight)
                 val leftInset = maxOf(systemBars.left, displayCutout.left)
                 val rightInset = maxOf(systemBars.right, displayCutout.right)
                 val bottomInset = maxOf(systemBars.bottom, displayCutout.bottom)
