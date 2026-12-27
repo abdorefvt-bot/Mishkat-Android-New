@@ -1,17 +1,20 @@
 # Mishkat Android
 
-Native Android wrapper for the Mishkat website.
+Native Android WebView wrapper for the Mishkat website.
+
+## Current app behavior
 
 - App name: Mishkat
-- Website: https://mishkaatt.framer.website/
+- Website: https://mishkaat.framer.website/
 - Brand color: #6e2033
-- WebView: JavaScript, DOM storage, multi-file chooser, back navigation
-- Adaptive launcher icon using the supplied Mishkat mark
-- White splash screen with the supplied mark and "Powered by Abdulrahman Refaat"
-- Foreground media playback service and MediaSession controls for WebView audio/video
-- Two-hour reminders, aligned to even hours, rotating verses, adhkar and hadiths
-- Independent persisted rotation indexes; the complete 41/10/10 text catalogue is included verbatim
-- Reminder scheduling is restored after device reboot and app updates; exact-alarm access is requested on supported Android versions
+- WebView with JavaScript, DOM storage, multi-file chooser, back navigation, and saved page position
+- White in-app splash overlay with the Mishkat logo; it leaves after the page, fonts, and visible images are ready
+- Background audio notification appears only while audio or video is actively playing; no MediaSession or playback action buttons
+- Rotating Quran verse, hadith, and dhikr reminders every three hours
+- Prayer logging reminders at 10:30, 16:30, and 21:30
+- Friday Al-Kahf reminder at 10:00
+- Notification scheduling is restored after reboot, app replacement, date/time changes, and timezone changes
+- Legacy alarm identifiers are cancelled during schedule migration before the current schedule is installed
 
 ## Build
 
